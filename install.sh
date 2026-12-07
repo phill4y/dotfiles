@@ -25,7 +25,7 @@ chmod +x "${DOTBOT_BIN_DIR}"
 # Set as default (Requires logout)
 if [ "$OS" == "Linux" ]; then
     echo "Install zsh on Linux"
-    sudo apt-get install zsh
+    command -v zsh >/dev/null || sudo apt-get install zsh
 fi
 
 echo "Configure dotfiles using dotbot.."
@@ -39,7 +39,7 @@ echo "Installing zsh plugins.."
 
 # Install oh my zsh
 if [ ! -d "$HOME/.oh-my-zsh" ]; then
-    (RUNZSH=no sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)")
+    (RUNZSH=no CHSH=no sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)")
 
     # Check the exit status
     if [ $? -ne 0 ]; then
@@ -54,6 +54,19 @@ if [ ! -d "$HOME/.oh-my-zsh" ]; then
     mv ~/.zshrc.pre-oh-my-zsh ~/.zshrc
 else
     echo "oh-my-zsh already installed"
+fi
+
+# chsh fails without sudo or for a domain account, so start zsh from bash instead
+if [ "$(basename "$SHELL")" != "zsh" ] && ! chsh -s "$(command -v zsh)"; then
+    if ! grep -q "exec zsh" ~/.bashrc 2>/dev/null; then
+        echo "Could not change the default shell, starting zsh from ~/.bashrc instead"
+        cat >> ~/.bashrc <<'EOF'
+
+if [[ $- == *i* ]] && [ -z "$ZSH_VERSION" ] && command -v zsh >/dev/null; then
+    exec zsh
+fi
+EOF
+    fi
 fi
 
 # Install plugins
