@@ -25,7 +25,11 @@ chmod +x "${DOTBOT_BIN_DIR}"
 # Set as default (Requires logout)
 if [ "$OS" == "Linux" ]; then
     echo "Install zsh on Linux"
-    command -v zsh >/dev/null || sudo apt-get install zsh
+    export PATH="$HOME/.local/bin:$PATH"
+    if ! command -v zsh >/dev/null && ! sudo apt-get install -y zsh; then
+        echo "Could not install zsh with apt, installing zsh-bin to ~/.local instead"
+        sh -c "$(curl -fsSL https://raw.githubusercontent.com/romkatv/zsh-bin/master/install)" -- -q -d ~/.local -e no
+    fi
 fi
 
 echo "Configure dotfiles using dotbot.."
@@ -39,7 +43,7 @@ echo "Installing zsh plugins.."
 
 # Install oh my zsh
 if [ ! -d "$HOME/.oh-my-zsh" ]; then
-    (RUNZSH=no CHSH=no sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)")
+    (RUNZSH=no CHSH=no KEEP_ZSHRC=yes sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)")
 
     # Check the exit status
     if [ $? -ne 0 ]; then
@@ -48,22 +52,21 @@ if [ ! -d "$HOME/.oh-my-zsh" ]; then
         echo 'sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"'
         exit 1
     fi
-
-    # Remove and replace
-    rm ~/.zshrc
-    mv ~/.zshrc.pre-oh-my-zsh ~/.zshrc
 else
     echo "oh-my-zsh already installed"
 fi
 
 # chsh fails without sudo or for a domain account, so start zsh from bash instead
-if [ "$(basename "$SHELL")" != "zsh" ] && ! chsh -s "$(command -v zsh)"; then
-    if ! grep -q "exec zsh" ~/.bashrc 2>/dev/null; then
+# The full path, because ~/.local/bin of zsh-bin is not always on PATH.
+# Not for bash -c, or tools that run bash -ic "cmd" would get a waiting zsh.
+ZSH_PATH=$(command -v zsh)
+if [ "$(basename "$SHELL")" != "zsh" ] && ! chsh -s "$ZSH_PATH"; then
+    if ! grep -q "ZSH_VERSION" ~/.bashrc 2>/dev/null; then
         echo "Could not change the default shell, starting zsh from ~/.bashrc instead"
-        cat >> ~/.bashrc <<'EOF'
+        cat >> ~/.bashrc <<EOF
 
-if [[ $- == *i* ]] && [ -z "$ZSH_VERSION" ] && command -v zsh >/dev/null; then
-    exec zsh
+if [[ \$- == *i* ]] && [ -z "\$BASH_EXECUTION_STRING" ] && [ -z "\$ZSH_VERSION" ] && [ -x $ZSH_PATH ]; then
+    exec $ZSH_PATH
 fi
 EOF
     fi
